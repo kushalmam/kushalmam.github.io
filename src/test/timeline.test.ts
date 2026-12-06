@@ -8,12 +8,12 @@ import {
 } from "../timeline";
 
 describe("portfolio timeline & project set", () => {
-  it("lists the four active projects including cosmicR without MarketMind", () => {
+  it("lists the four active projects including Papaya without MarketMind", () => {
     expect(portfolioProjects.map((project) => project.name)).toEqual([
       "Rekindle",
       "AutoCPT",
       "NBAnomaly",
-      "cosmicR",
+      "Papaya",
     ]);
     expect(portfolioProjects.some((project) => /marketmind/i.test(project.name))).toBe(false);
   });
@@ -75,7 +75,7 @@ describe("portfolio timeline & project set", () => {
     expect(snapBeatForStory(6.5, timeline, 4, 1)).toBe(7.45);
     expect(snapBeatForStory(6.5, timeline, 4, -1)).toBe(5.35);
 
-    // Dead zone between cosmicR (ends 12.15) and Contact / Let's build (starts 13.85)
+    // Dead zone between Papaya (ends 12.15) and Contact / Let's build (starts 13.85)
     expect(snapBeatForStory(12.8, timeline, 4, 1)).toBe(14.1);
     expect(snapBeatForStory(12.8, timeline, 4, -1)).toBe(11.65);
   });

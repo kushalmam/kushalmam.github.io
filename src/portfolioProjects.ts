@@ -67,16 +67,15 @@ export const portfolioProjects: PortfolioProject[] = [
     alt: "NBAnomaly ScoutIQ dashboard showing player statistics and anomaly scores",
   },
   {
-    name: "cosmicR",
+    name: "Papaya",
     slug: "cosmicr",
     diagramId: "cosmicr",
     background: [11, 23, 16],
     category: "Static recompilation",
-    status: "Coming soon",
     summary:
-      "A high-performance static recompilation port of Ben 10 Ultimate Alien: Cosmic Destruction, backed by automated correctness tests and verification harnesses.",
+      "Papaya brings the Xbox 360 game Ben 10: Ultimate Alien: Cosmic Destruction to Apple Silicon. Its custom Metal renderer targets high frame rates.",
     description:
-      "Static recompilation of Ben 10 Ultimate Alien: Cosmic Destruction to native PC.",
-    href: "https://github.com/Techdude01/cosmicR",
+      "An Apple Silicon port of Ben 10: Ultimate Alien: Cosmic Destruction built for high frame rates.",
+    href: "https://github.com/Techdude01/PapayaRecomp",
   },
 ];
