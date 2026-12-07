@@ -20,8 +20,8 @@ const ROOT = path.resolve(import.meta.dir, "..");
 const PUBLIC = path.join(ROOT, "public");
 const SOURCE = path.join(PUBLIC, "favicon.svg");
 
-/** The mark is drawn on a #121413 rounded square. */
-const BACKGROUND = "0x121413";
+/** The mark is drawn on the site's #10110f charcoal ground. */
+const BACKGROUND = "0x10110f";
 /**
  * Maskable icons must survive an aggressive platform mask, so every pixel that
  * matters belongs inside the W3C safe zone: a circle 80% of the icon's width,

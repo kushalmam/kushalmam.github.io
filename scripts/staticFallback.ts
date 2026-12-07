@@ -10,8 +10,8 @@ export function staticFallback(base: string) {
     variantSrcSet(relativePath, width, format, path => `${base}${path}`);
 
   return `<main class="static-fallback">
-    <h1>Kushal Mamillapalli</h1><p>Data Engineer</p>
-    <section><picture><source type="image/avif" srcset="${srcSet("images/portrait.jpg", 960, "avif")}" sizes="${PORTRAIT_SIZES}" /><source type="image/webp" srcset="${srcSet("images/portrait.jpg", 960, "webp")}" sizes="${PORTRAIT_SIZES}" /><img src="${base}images/portrait.jpg" alt="Kushal outdoors in New York" width="280" height="280" decoding="async" /></picture><h2>Data pipelines. Real impact.</h2><p>Data Engineer at Spotify. NYU Tandon ’26.</p><p>I build data pipelines and recommendation systems that turn messy inputs into reliable products.</p></section>
+    <h1>Kushal Mamillapalli</h1><p>I build recommendation systems and the infrastructure behind them.</p>
+    <section><picture><source type="image/avif" srcset="${srcSet("images/portrait.jpg", 960, "avif")}" sizes="${PORTRAIT_SIZES}" /><source type="image/webp" srcset="${srcSet("images/portrait.jpg", 960, "webp")}" sizes="${PORTRAIT_SIZES}" /><img src="${base}images/portrait.jpg" alt="Kushal outdoors in New York" width="280" height="280" decoding="async" /></picture><h2>Curious about how things connect.</h2><p>Data Engineer at Spotify, working on personalization pipelines. NYU Tandon CS ’26.</p><p>I enjoy working in data and ML because the problems often come down to scale and speed.</p></section>
     <section><h2>Selected work</h2><div class="project-grid">${portfolioProjects.map(project => {
       const media = project.image && project.width && project.height && project.alt
         ? `<noscript><picture><source type="image/avif" srcset="${srcSet(`images/projects/${project.image}`, project.width, "avif")}" sizes="${PROJECT_SIZES}" /><source type="image/webp" srcset="${srcSet(`images/projects/${project.image}`, project.width, "webp")}" sizes="${PROJECT_SIZES}" /><img src="${base}images/projects/${escape(project.image)}" alt="${escape(project.alt)}" width="${project.width}" height="${project.height}" loading="lazy" decoding="async" /></picture></noscript>`

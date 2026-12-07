@@ -30,6 +30,9 @@ function portfolioFeed(): Plugin {
 
 export default defineConfig({
   base,
+  css: {
+    postcss: {},
+  },
   server: {
     host: "::",
     port: 8080,
