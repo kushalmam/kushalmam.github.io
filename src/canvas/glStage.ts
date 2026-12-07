@@ -257,6 +257,7 @@ uniform sampler2D uTex;
 uniform ivec2 uGridSize;
 uniform int uLightMode;
 uniform int uPreserveColor;
+uniform bool uPhotoTones;
 uniform float uEdgeStrength;
 uniform float uGamma;
 uniform float uAlphaThreshold;
@@ -303,6 +304,13 @@ void main() {
   sampleStraight(uTex, uv, uAlphaThreshold, rgb, a, l);
   if (a < uAlphaThreshold) {
     outColor = vec4(0.0);
+    return;
+  }
+
+  if (uPhotoTones) {
+    // Keep dark hair opaque and quantize exposure without introducing an outline.
+    float gain = 0.91 + 0.18 * bayer8x8(cell);
+    outColor = vec4(rgb * gain * a, a);
     return;
   }
 
@@ -820,6 +828,7 @@ export class GlStageRenderer {
       "uGridSize",
       "uLightMode",
       "uPreserveColor",
+      "uPhotoTones",
       "uEdgeStrength",
       "uGamma",
       "uAlphaThreshold",
@@ -957,6 +966,7 @@ export class GlStageRenderer {
     gl.uniform1i(L["uTex"], 0);
     gl.uniform2i(L["uGridSize"], gridW, gridH);
     gl.uniform1i(L["uLightMode"], lightMode ? 1 : 0);
+    gl.uniform1i(L["uPhotoTones"], 1);
     gl.uniform1i(L["uPreserveColor"], 1);
     gl.uniform1f(L["uEdgeStrength"], 0.22);
     gl.uniform1f(L["uGamma"], lightMode ? 0.94 : 0.88);
@@ -1185,6 +1195,7 @@ export class GlStageRenderer {
     gl.uniform1i(L["uTex"], 0);
     gl.uniform2i(L["uGridSize"], gridW, gridH);
     gl.uniform1i(L["uLightMode"], options.lightMode ? 1 : 0);
+    gl.uniform1i(L["uPhotoTones"], 0);
     gl.uniform1i(L["uPreserveColor"], options.preserveColor === false ? 0 : 1);
     gl.uniform1f(L["uEdgeStrength"], edgeStrength);
     gl.uniform1f(L["uGamma"], gamma);

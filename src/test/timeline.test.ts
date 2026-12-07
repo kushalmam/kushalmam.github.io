@@ -3,6 +3,7 @@ import { portfolioProjects } from "../portfolioProjects";
 import {
   beatForHash,
   createTimeline,
+  createScrollMap,
   projectSlice,
   snapBeatForStory,
 } from "../timeline";
@@ -59,24 +60,27 @@ describe("portfolio timeline & project set", () => {
     expect(snapBeatForStory(7.45, timeline, 4, 1)).toBeNull();
     expect(snapBeatForStory(14.1, timeline, 4, 1)).toBeNull();
 
-    // Dead zone between Hero (0..0.2) and settled About (2.85..3.35), including the face dither->photo transition
-    expect(snapBeatForStory(0.4, timeline, 4, 1)).toBe(0); // < 18% nudge snaps back
-    expect(snapBeatForStory(0.8, timeline, 4, 1)).toBe(2.85); // >= 18% forward snaps ahead
-    expect(snapBeatForStory(2.4, timeline, 4, 1)).toBe(2.85); // mid face-transition snaps forward to settled photo
-    expect(snapBeatForStory(2.1, timeline, 4, -1)).toBe(0); // scrolling up snaps back to Hero
-    expect(snapBeatForStory(2.6, timeline, 4, -1)).toBe(2.85); // tiny backward nudge stays at About
+    expect(snapBeatForStory(0.8, timeline, 4, 1)).toBeNull();
+    expect(snapBeatForStory(1.1, timeline, 4, 1)).toBe(2.85);
+    expect(snapBeatForStory(2.4, timeline, 4, -1)).toBe(0.8);
+    expect(snapBeatForStory(3.7, timeline, 4, 1)).toBe(5.05);
+    expect(snapBeatForStory(4.8, timeline, 4, -1)).toBe(3.35);
 
-    // Dead zone between settled About and Rekindle (3.35..4.80), including photo->dither fade
-    expect(snapBeatForStory(3.5, timeline, 4, 1)).toBe(2.85); // < 18% tiny nudge stays at About
-    expect(snapBeatForStory(3.7, timeline, 4, 1)).toBe(5.35); // >= 18% commits forward to Rekindle
-    expect(snapBeatForStory(3.7, timeline, 4, -1)).toBe(2.85); // scrolling up returns to About
-
-    // Inter-project fade gap between Rekindle (ends 6.18) and AutoCPT (starts 7.06)
-    expect(snapBeatForStory(6.5, timeline, 4, 1)).toBe(7.45);
-    expect(snapBeatForStory(6.5, timeline, 4, -1)).toBe(5.35);
-
-    // Dead zone between Papaya (ends 12.15) and Contact / Let's build (starts 13.85)
-    expect(snapBeatForStory(12.8, timeline, 4, 1)).toBe(14.1);
-    expect(snapBeatForStory(12.8, timeline, 4, -1)).toBe(11.65);
+    // A deliberate scroll continues in its direction even near either edge.
+    expect(snapBeatForStory(6.5, timeline, 4, 1)).toBeCloseTo(7.062);
+    expect(snapBeatForStory(6.62, timeline, 4, 1)).toBeCloseTo(7.062);
+    expect(snapBeatForStory(6.62, timeline, 4, -1)).toBeCloseTo(6.18);
+    expect(snapBeatForStory(12.8, timeline, 4, 1)).toBeCloseTo(13.5);
+    expect(snapBeatForStory(12.8, timeline, 4, -1)).toBeCloseTo(12.15);
   });
+});
+
+it("compresses settled scroll distance and preserves animated spans in both directions", () => {
+  const map = createScrollMap(5, [[1, 2], [3, 4]]);
+  const length = 5 * map.scale;
+  expect((map.fractionAt(3) - map.fractionAt(2)) * length).toBeCloseTo(0.14);
+  expect((map.fractionAt(4) - map.fractionAt(3)) * length).toBeCloseTo(1);
+  for (const beat of [0, 0.5, 1, 1.7, 2, 2.4, 3, 3.9, 4, 5]) {
+    expect(map.storyAt(map.fractionAt(beat))).toBeCloseTo(beat);
+  }
 });

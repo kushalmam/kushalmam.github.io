@@ -1,10 +1,12 @@
 import "./styles/main.css";
+import { TexelMorph } from "./canvas/texelMorph";
 import { portfolioProjects } from "./portfolioProjects";
 import marksData from "./data/marks.json";
 import {
   beatForHash,
   clamp,
   createTimeline,
+  createScrollMap,
   ease,
   mix,
   projectSlice,
@@ -27,7 +29,7 @@ import {
   GlStageRenderer,
   type Rect,
 } from "./canvas/glStage";
-import { buildHobbyArt, resetHobbyCaches, warmupHobbyGpu } from "./canvas/hobbies";
+import { buildHobbyArt } from "./canvas/hobbies";
 import {
   PROJECT_TARGET_H,
   PROJECT_TARGET_W,
@@ -59,7 +61,12 @@ app.innerHTML = `
   <a class="header-mark" href="#top" aria-label="Kushal Mamillapalli — back to top">km.</a>
   <nav aria-label="Navigation">
     <a href="#about">About</a>
-    <a href="#work">Work</a>
+    <div class="work-nav">
+      <button class="work-toggle" type="button" aria-expanded="false" aria-controls="work-links">Work <span aria-hidden="true"></span></button>
+      <ul class="work-links" id="work-links" hidden>
+        ${portfolioProjects.map((project) => `<li><a href="#${project.slug}">${project.name}</a></li>`).join("")}
+      </ul>
+    </div>
     <a href="#contact">Say hello</a>
     <button class="theme-toggle" type="button" aria-label="Switch to light mode" aria-pressed="false">
       <span aria-hidden="true">◐</span>
@@ -71,6 +78,7 @@ app.innerHTML = `
   <div class="journey">
     <div class="stage">
       <canvas id="field" aria-hidden="true"></canvas>
+      <canvas id="morph-field" aria-hidden="true" hidden></canvas>
       <section class="opening" aria-labelledby="name">
         <h1 id="name">Kushal <span>Mamillapalli</span></h1>
         <p class="intro">I build recommendation systems and the infrastructure behind them.</p>
@@ -79,6 +87,7 @@ app.innerHTML = `
       <section class="about" id="about" aria-labelledby="about-title">
         <h2 id="about-title">Curious about <br>how things connect.</h2>
         <p class="bio">I’m a data engineer at <span class="inline-org"><svg class="mark" data-mark="spotify" aria-hidden="true"></svg>Spotify</span>, working on personalization pipelines.</p>
+        <p class="bio bio-interests">I enjoy working in data and ML because the problems often come down to scale and speed. I like finding ways to cut latency, use less compute, or get more frames per second.</p>
         <img class="reduced-photo" loading="lazy" decoding="async" src="${base}images/portrait-900.avif" alt="Kushal in New York">
         <p class="education"><svg class="mark" data-mark="nyu" aria-hidden="true"></svg><span>I graduated from NYU Tandon with a degree in Computer Science in 2026.</span></p>
         <div class="offscreen">
@@ -117,13 +126,20 @@ app.innerHTML = `
         </nav>
       </section>
       <div class="stage-footer" aria-hidden="true"></div>
-      <div class="scroll-rail" aria-hidden="true"><span class="scroll-rail-fill"></span></div>
     </div>
   </div>
 </main>
+<nav class="scroll-rail" aria-label="Jump to a section">
+  <span class="scroll-rail-track" aria-hidden="true"><span class="scroll-rail-fill"></span></span>
+  <a href="#top" aria-label="Home"><span aria-hidden="true">Home</span></a>
+  <a href="#about" aria-label="About"><span aria-hidden="true">About</span></a>
+  <a href="#work" aria-label="Work"><span aria-hidden="true">Work</span></a>
+  <a href="#contact" aria-label="Contact"><span aria-hidden="true">Contact</span></a>
+</nav>
 `;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#field")!;
+const texels = new TexelMorph(document.querySelector<HTMLCanvasElement>("#morph-field")!);
 let glStage = GlStageRenderer.create(canvas);
 const ctx2d = glStage ? null : canvas.getContext("2d")!;
 
@@ -133,13 +149,55 @@ const opening = document.querySelector<HTMLElement>(".opening")!;
 const about = document.querySelector<HTMLElement>(".about")!;
 const contact = document.querySelector<HTMLElement>(".contact-ending")!;
 const stageFooter = document.querySelector<HTMLElement>(".stage-footer")!;
-const scrollRailFill = document.querySelector<HTMLElement>(".scroll-rail-fill");
+const scrollRailFill = document.querySelector<HTMLElement>(".scroll-rail-fill")!;
+const railLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>(".scroll-rail a"));
+const workNav = document.querySelector<HTMLElement>(".work-nav")!;
+const workToggle = document.querySelector<HTMLButtonElement>(".work-toggle")!;
+const workLinks = document.querySelector<HTMLElement>(".work-links")!;
 const themeToggle = document.querySelector<HTMLButtonElement>(".theme-toggle")!;
 const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 const root = document.documentElement;
 
 const timeline = createTimeline(portfolioProjects.length);
-const TRANSITION_SPEED = 1.6;
+// Bound each handoff by two fully drawn scenes. Project windows follow the same timeline as the copy.
+const handoffs = [
+  [0.8, 1.95],
+  [3.35, timeline.projectStart + 0.55],
+  ...portfolioProjects.slice(1).map((_, i) => {
+    const boundary = timeline.projectStart + (i + 1) * timeline.projectLength;
+    return [boundary - 0.2 * timeline.projectLength, boundary + 0.22 * timeline.projectLength];
+  }),
+  [timeline.contactStart - 0.5, timeline.contactStart + 0.85],
+];
+// The portrait continues resolving into the photo after its first texel morph.
+const scrollMap = createScrollMap(timeline.end, [[handoffs[0][0], 2.85], ...handoffs.slice(1)]);
+journey.style.setProperty("--journey-scale", String(scrollMap.scale));
+const railStops = railLinks.map((link) => {
+  const fraction = scrollMap.fractionAt(beatForHash(link.hash, timeline) ?? 0);
+  link.style.setProperty("--stop", `${100 * fraction}%`);
+  return { link, fraction };
+});
+
+function setWorkOpen(open: boolean): void {
+  workToggle.setAttribute("aria-expanded", String(open));
+  workLinks.hidden = !open;
+}
+
+workToggle.addEventListener("click", () => setWorkOpen(workLinks.hidden));
+workNav.addEventListener("focusout", (event) => {
+  if (!workNav.contains(event.relatedTarget as Node | null)) setWorkOpen(false);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!workNav.contains(event.target as Node)) setWorkOpen(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || workLinks.hidden) return;
+  setWorkOpen(false);
+  workToggle.focus();
+});
+
+const TRANSITION_SPEED = 0.8;
+const PORTRAIT_COLS = 256;
 const CONTACT_HOLD = 3.2;
 const CONTACT_PERIOD = CONTACT_HOLD + 2 / TRANSITION_SPEED;
 
@@ -168,20 +226,13 @@ interface AnchorScrollAnim {
   start: number;
   durationMs: number;
 }
-interface SnapSpring {
-  pos: number;
-  vel: number;
-  target: number;
-}
 let anchorAnim: AnchorScrollAnim | null = null;
-let snapSpring: SnapSpring | null = null;
 let snapTimer: number | null = null;
 let suppressSnapUntil = 0;
 let isTouching = false;
 let isPointerDown = false;
 let lastTrackedScrollY = window.scrollY;
-let lastTrackedScrollTime = performance.now();
-let scrollVelocityPx = 0;
+let scrollEndedWhileHeld = false;
 let scrollDir: -1 | 0 | 1 = 0;
 let journeyTop = 0;
 let scrollRange = 1;
@@ -214,6 +265,7 @@ let lastContactSourceKey = "";
 let lastContactHoldWordIdx = -1;
 let lastStageSourceKind: "project" | "contact" | "" = "";
 let activeNavHash = "";
+let activeProjectHash = "";
 const IDLE_SLEEP_MS = 30_000;
 let lastUserActivity = performance.now();
 let idleSlept = false;
@@ -264,12 +316,11 @@ function setTheme(mode: "light" | "dark", persist = true): void {
   lastContactSourceKey = "";
   lastContactHoldWordIdx = -1;
   lastStageSourceKind = "";
-  resetHobbyCaches();
   if (portrait) cachePortrait();
-  document
-    .querySelectorAll<HTMLCanvasElement>(".hobby-art")
-    .forEach((target) => buildHobbyArt(target, 0, isLightMode()));
-  if (reduced.matches) renderReducedDiagrams();
+  if (reduced.matches) {
+    drawStaticHobbies();
+    renderReducedDiagrams();
+  }
   fieldDirty = true;
   update();
   wakeLoop();
@@ -334,7 +385,7 @@ photo.src = `${base}images/portrait-900.avif`;
 
 function cachePortrait(): void {
   if (!portrait) return;
-  const cols = 160;
+  const cols = PORTRAIT_COLS;
   const rows = Math.round((cols * portrait.height) / portrait.width);
 
   veilCols = cols;
@@ -372,7 +423,7 @@ function cachePortrait(): void {
     ph,
   );
 
-  const ditherW = 320;
+  const ditherW = 2 * PORTRAIT_COLS;
   const ditherH = Math.round((ditherW * portrait.height) / portrait.width);
   portraitDither = document.createElement("canvas");
   portraitDither.width = ditherW;
@@ -382,7 +433,7 @@ function cachePortrait(): void {
     ditherAmount: 0.18,
     lightMode: isLightMode(),
     preserveColor: true,
-    edgeStrength: 0.22,
+    photoTones: true,
     gamma: isLightMode() ? 0.94 : 0.88,
     levels: 6,
   });
@@ -522,7 +573,7 @@ function stepVeil(r: Rect): number {
   return peak;
 }
 
-function drawPortrait(): void {
+function drawPortrait(story: number): void {
   if (!portrait || story < 1.15 || story >= 4.25) return;
 
   const enterReveal = ease((story - 1.15) / 0.75);
@@ -539,7 +590,7 @@ function drawPortrait(): void {
     if (photoMix < 0.999 || ripples.length > 0) {
       stepVeil(r);
     }
-    const ditherGridW = 160;
+    const ditherGridW = PORTRAIT_COLS;
     const ditherGridH = Math.max(1, Math.round((ditherGridW * portrait.height) / portrait.width));
     glStage.drawPortrait({
       rect: r,
@@ -579,7 +630,7 @@ function drawPortrait(): void {
       ditherAmount: 0.18,
       lightMode: isLightMode(),
       preserveColor: true,
-      edgeStrength: 0.22,
+      photoTones: true,
       gamma: isLightMode() ? 0.94 : 0.88,
       levels: 6,
       reveal: portraitReveal,
@@ -703,7 +754,7 @@ function localInteraction(rect: Rect): {
   return { hoverUv, interaction };
 }
 
-function drawProjects(): void {
+function drawProjects(story: number): void {
   if (story < 4.25 || story >= timeline.contactStart) return;
   const { index, local } = projectSlice(
     story,
@@ -773,7 +824,7 @@ function drawProjects(): void {
   ctx2d.imageSmoothingEnabled = prevSmooth;
 }
 
-function drawContact(): void {
+function drawContact(story: number): void {
   if (story < timeline.contactStart) return;
   const entryReveal = ease((story - timeline.contactStart) / 0.85);
   const index = Math.floor(contactWordClock / CONTACT_PERIOD) % CONTACT_WORDS.length;
@@ -869,7 +920,6 @@ function ensureDisplayFonts(): void {
 
 function warmupIdleResources(): void {
   ensureDisplayFonts();
-  warmupHobbyGpu();
   glStage?.warmup();
 }
 
@@ -880,6 +930,24 @@ if (typeof requestIdleCallback === "function") {
 }
 
 function draw(): void {
+  const handoff = reduced.matches ? undefined : handoffs.find(([a, b]) => story > a && story < b);
+  if (!handoff) {
+    texels.hide();
+    drawScene(story);
+    return;
+  }
+  const [start, end] = handoff;
+  const light = isLightMode();
+  const key = [start, canvas.width, canvas.height, light, Boolean(portrait), displayFontsLoaded].join("/");
+  const heroCell = w < 700 ? 3 : 4;
+  const resolution = handoff === handoffs[0]
+    ? Math.min(720, Math.max(320, Math.ceil(Math.max(w, h) / heroCell)))
+    : 256;
+  texels.draw(canvas, key, (story - start) / (end - start), light, resolution,
+    () => drawScene(start), () => drawScene(end));
+}
+
+function drawScene(story: number): void {
   if (glStage) {
     glStage.beginFrame(isLightMode());
     if (reduced.matches) return;
@@ -895,9 +963,9 @@ function draw(): void {
         lightMode: isLightMode(),
       });
     }
-    drawPortrait();
-    drawProjects();
-    drawContact();
+    drawPortrait(story);
+    drawProjects(story);
+    drawContact(story);
     return;
   }
 
@@ -916,9 +984,9 @@ function draw(): void {
       lightMode: isLightMode(),
     });
   }
-  drawPortrait();
-  drawProjects();
-  drawContact();
+  drawPortrait(story);
+  drawProjects(story);
+  drawContact(story);
 }
 
 interface PanelState {
@@ -958,11 +1026,16 @@ function updateNavCurrent(): void {
         ? "#work"
         : story >= 1.45
           ? "#about"
-          : "";
-  if (hash === activeNavHash) return;
+          : "#top";
+  const projectHash = hash === "#work"
+    ? `#${portfolioProjects[projectSlice(story, timeline, portfolioProjects.length).index].slug}`
+    : "";
+  if (hash === activeNavHash && projectHash === activeProjectHash) return;
+  activeProjectHash = projectHash;
+  workToggle.classList.toggle("is-current", hash === "#work");
   activeNavHash = hash;
-  for (const link of navLinks) {
-    if (link.getAttribute("href") === hash) {
+  for (const link of [...navLinks, ...railLinks]) {
+    if (link.hash === hash || link.hash === projectHash) {
       link.setAttribute("aria-current", "location");
     } else {
       link.removeAttribute("aria-current");
@@ -972,26 +1045,26 @@ function updateNavCurrent(): void {
 
 function update(): void {
   const progress = clamp((window.scrollY - journeyTop) / scrollRange);
-  story = progress * timeline.end;
-  if (scrollRailFill) {
-    scrollRailFill.style.transform = `scaleY(${progress})`;
+  story = scrollMap.storyAt(progress);
+  scrollRailFill.style.height = `${100 * progress}%`;
+  for (const { link, fraction } of railStops) {
+    link.classList.toggle("is-passed", (fraction - progress) * scrollRange <= 0.5);
   }
   updateNavCurrent();
   if (!reduced.matches) {
-    const exit = ease((story - 0.2) / 0.85);
-    const reveal = ease((story - 1.5) / 0.65);
-    const leave = ease((story - 3.75) / 0.45);
-    setPanel(opening, 1 - exit, -exit * 45);
-    setPanel(about, reveal * (1 - leave), leave * -35);
-    panels.forEach((panel, i) => {
-      const start = timeline.projectStart + i * timeline.projectLength;
-      const entry = ease((story - start) / 0.3);
-      const out = ease((story - start - timeline.projectLength + 0.25) / 0.25);
-      setPanel(panel, entry * (1 - out), (1 - entry) * 30 - out * 25);
+    // Keep the copy on the same scroll intervals as the texels. A short overlap
+    // at the midpoint lets the next title arrive as the previous one clears.
+    const sections = [opening, about, ...panels, contact];
+    sections.forEach((panel, i) => {
+      const before = handoffs[i - 1];
+      const after = handoffs[i];
+      const enter = before ? ease(((story - before[0]) / (before[1] - before[0]) - 0.32) / 0.68) : 1;
+      const exit = after ? ease((story - after[0]) / ((after[1] - after[0]) * 0.60)) : 0;
+      setPanel(panel, enter * (1 - exit), (1 - enter) * 24 - exit * 24);
     });
-    setPanel(contact, ease((story - timeline.contactStart - 0.55) / 0.65));
+    if (panelStates.get(about)?.hidden === false) drawStaticHobbies();
     if (story >= 5.5) ensureDisplayFonts();
-    if (story < timeline.contactStart) {
+    if (story < timeline.contactStart + 0.85) {
       contactWordClock = 0;
       lastContactHoldWordIdx = -1;
     }
@@ -1044,7 +1117,29 @@ function resize(): void {
   wakeLoop();
 }
 
-const hobbyArts = Array.from(document.querySelectorAll<HTMLCanvasElement>(".hobby-art"));
+const visibleHobbies = new Set<HTMLCanvasElement>();
+const paintedHobbyTheme = new WeakMap<HTMLCanvasElement, boolean>();
+function drawStaticHobbies(): void {
+  const light = isLightMode();
+  for (const art of visibleHobbies) {
+    if (paintedHobbyTheme.get(art) === light) continue;
+    buildHobbyArt(art, 0, light);
+    paintedHobbyTheme.set(art, light);
+  }
+}
+const hobbyObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    const art = entry.target as HTMLCanvasElement;
+    if (entry.isIntersecting && entry.intersectionRatio > 0) {
+      visibleHobbies.add(art);
+    } else {
+      visibleHobbies.delete(art);
+    }
+  }
+  if (reduced.matches || panelStates.get(about)?.hidden === false) drawStaticHobbies();
+});
+about.querySelectorAll(".hobby-art").forEach((art) => hobbyObserver.observe(art));
+
 
 function wakeOnInput(): void {
   lastUserActivity = performance.now();
@@ -1076,7 +1171,7 @@ function tick(now: number): void {
 
   if (anchorAnim) {
     const p = clamp((now - anchorAnim.start) / anchorAnim.durationMs);
-    const eased = p * p * p * (p * (p * 6 - 15) + 10);
+    const eased = ease(p);
     suppressSnapUntil = now + 150;
     window.scrollTo({
       top: anchorAnim.from + (anchorAnim.to - anchorAnim.from) * eased,
@@ -1085,33 +1180,6 @@ function tick(now: number): void {
     scrollDirty = true;
     lastUserActivity = now;
     if (p >= 1) anchorAnim = null;
-  }
-
-  if (snapSpring) {
-    const omega = 6;
-    const dt = Math.min(frameDelta, 0.033);
-    const diff = snapSpring.pos - snapSpring.target;
-    const exp = Math.exp(-omega * dt);
-    const nextPos =
-      snapSpring.target + (diff + (snapSpring.vel + omega * diff) * dt) * exp;
-    const nextVel =
-      (snapSpring.vel - omega * (snapSpring.vel + omega * diff) * dt) * exp;
-    snapSpring.pos = nextPos;
-    snapSpring.vel = nextVel;
-    const settled =
-      Math.abs(nextPos - snapSpring.target) < 0.5 && Math.abs(nextVel) < 5;
-    suppressSnapUntil = now + 150;
-    window.scrollTo({
-      top: settled ? snapSpring.target : nextPos,
-      behavior: "instant",
-    });
-    scrollDirty = true;
-    lastUserActivity = now;
-    if (settled) {
-      snapSpring = null;
-      scrollVelocityPx = 0;
-      scrollDir = 0;
-    }
   }
 
   if (scrollDirty) {
@@ -1156,9 +1224,10 @@ function tick(now: number): void {
   }
 
   const scrolling = now - lastScrollActivity < 120;
-  if (!scrolling && story > 1.45 && story < 4.2 && hobbyArts.length > 0) {
+  const onAbout = story >= handoffs[0][1] && story <= handoffs[1][0];
+  if (!scrolling && onAbout && visibleHobbies.size) {
     const light = isLightMode();
-    for (const target of hobbyArts) {
+    for (const target of visibleHobbies) {
       buildHobbyArt(target, time, light);
     }
   }
@@ -1172,7 +1241,6 @@ function tick(now: number): void {
     story < timeline.contactStart &&
     ripples.length === 0 &&
     !anchorAnim &&
-    !snapSpring &&
     now - lastUserActivity >= IDLE_SLEEP_MS;
   if (canSleep) {
     idleSlept = true;
@@ -1235,6 +1303,7 @@ document.addEventListener("visibilitychange", () => {
 reduced.addEventListener("change", () => {
   paused = reduced.matches;
   if (reduced.matches) {
+    drawStaticHobbies();
     [opening, about, ...panels, contact].forEach((panel) => {
       panel.style.visibility = "";
       panel.inert = false;
@@ -1248,73 +1317,59 @@ new IntersectionObserver(([entry]) => {
   sync();
 }).observe(journey);
 
-const SNAP_IDLE_MS = 160;
-const SNAP_MAX_INITIAL_VEL_PX = 1200;
+// Native scrollend usually wins. The longer idle timer covers gestures that
+// stop without delivering scrollend, including subpixel wheel input.
+const SNAP_IDLE_MS = 280;
 
-const clearSnapTimer = () => {
-  if (snapTimer !== null) {
-    window.clearTimeout(snapTimer);
-    snapTimer = null;
-  }
-};
+function clearSnapTimer(): void {
+  if (snapTimer === null) return;
+  window.clearTimeout(snapTimer);
+  snapTimer = null;
+}
 
-const cancelSnapSpring = () => {
+function tryMagneticSnap(): void {
   clearSnapTimer();
-  snapSpring = null;
-};
-
-const tryMagneticSnap = () => {
-  clearSnapTimer();
-  if (reduced.matches || paused || anchorAnim || snapSpring || isTouching || isPointerDown) {
+  const now = performance.now();
+  if (reduced.matches || paused || anchorAnim || scrollDir === 0 ||
+      now < suppressSnapUntil || scrollRange <= 1) return;
+  if (isTouching || isPointerDown) {
+    scrollEndedWhileHeld = true;
     return;
   }
-  const now = performance.now();
-  if (now < suppressSnapUntil || scrollRange <= 1) return;
+  scrollEndedWhileHeld = false;
 
   const currentY = window.scrollY;
-  const currentStory = clamp((currentY - journeyTop) / scrollRange) * timeline.end;
-  const targetBeat = snapBeatForStory(
-    currentStory,
-    timeline,
-    portfolioProjects.length,
-    scrollDir,
-  );
-  if (targetBeat === null) {
-    scrollVelocityPx = 0;
-    scrollDir = 0;
-    return;
-  }
+  const currentStory = scrollMap.storyAt((currentY - journeyTop) / scrollRange);
+  const targetBeat = snapBeatForStory(currentStory, timeline, portfolioProjects.length, scrollDir);
+  scrollDir = 0;
+  if (targetBeat === null) return;
 
-  const targetY = Math.max(
-    0,
-    Math.min(journeyTop + scrollRange, journeyTop + (scrollRange * targetBeat) / timeline.end),
-  );
-  if (Math.abs(targetY - currentY) < 2) {
-    scrollVelocityPx = 0;
-    scrollDir = 0;
-    return;
-  }
+  const edge = journeyTop + scrollRange * scrollMap.fractionAt(targetBeat);
+  // Round toward the readable section so the final pixel clears the transition.
+  const targetY = edge > currentY ? Math.ceil(edge) : Math.floor(edge);
+  const distance = Math.abs(targetY - currentY);
+  if (distance === 0) return;
 
-  // Carry over only residual velocity pointing toward target so the critically-damped spring cannot overshoot.
-  const dirToTarget = Math.sign(targetY - currentY);
-  const alignedVel = Math.sign(scrollVelocityPx) === dirToTarget ? scrollVelocityPx : 0;
-  snapSpring = {
-    pos: currentY,
-    vel: Math.max(-SNAP_MAX_INITIAL_VEL_PX, Math.min(SNAP_MAX_INITIAL_VEL_PX, alignedVel)),
-    target: targetY,
+  anchorAnim = {
+    from: currentY,
+    to: targetY,
+    start: now,
+    durationMs: Math.min(520, 220 + distance * 0.22),
   };
-  idleSlept = false;
-  lastUserActivity = now;
+  wakeOnInput();
   wakeLoop();
-};
+}
 
-const scheduleSnap = () => {
+function scheduleSnapFallback(): void {
   clearSnapTimer();
-  if (reduced.matches || paused || anchorAnim || snapSpring || isTouching || isPointerDown) {
-    return;
-  }
   snapTimer = window.setTimeout(tryMagneticSnap, SNAP_IDLE_MS);
-};
+}
+
+function finishScrollInput(): void {
+  if (isTouching || isPointerDown) return;
+  if (scrollEndedWhileHeld) tryMagneticSnap();
+  else scheduleSnapFallback();
+}
 
 const markScrollActivity = () => {
   const now = performance.now();
@@ -1329,27 +1384,20 @@ const markScrollActivity = () => {
   wakeLoop();
 
   const currentY = window.scrollY;
-  const dtSec = Math.max(0.004, (now - lastTrackedScrollTime) / 1000);
   const dy = currentY - lastTrackedScrollY;
   lastTrackedScrollY = currentY;
-  lastTrackedScrollTime = now;
 
-  if (anchorAnim || snapSpring || now < suppressSnapUntil) {
-    return;
-  }
-
-  if (Math.abs(dy) >= 0.5) {
-    const instantVel = dy / dtSec;
-    scrollVelocityPx = scrollVelocityPx * 0.45 + instantVel * 0.55;
-    scrollDir = dy > 0 ? 1 : -1;
-  }
-  scheduleSnap();
+  if (anchorAnim || now < suppressSnapUntil || dy === 0) return;
+  scrollDir = dy > 0 ? 1 : -1;
+  scrollEndedWhileHeld = false;
+  scheduleSnapFallback();
 };
 
 const cancelUserScrollAnim = () => {
   anchorAnim = null;
-  cancelSnapSpring();
+  clearSnapTimer();
   suppressSnapUntil = 0;
+  scrollEndedWhileHeld = false;
   wakeOnInput();
 };
 
@@ -1363,8 +1411,14 @@ const storyBeats = [
 ];
 
 window.addEventListener("scroll", markScrollActivity, { passive: true });
-window.addEventListener("scrollend", tryMagneticSnap, { passive: true });
-window.addEventListener("wheel", cancelUserScrollAnim, { passive: true });
+document.addEventListener("scrollend", tryMagneticSnap, { passive: true });
+window.addEventListener("wheel", (event) => {
+  if (event.ctrlKey || event.deltaY === 0) return;
+  const interrupted = anchorAnim !== null;
+  cancelUserScrollAnim();
+  if (interrupted) scrollDir = event.deltaY > 0 ? 1 : -1;
+  if (scrollDir !== 0) scheduleSnapFallback();
+}, { passive: true });
 window.addEventListener(
   "touchstart",
   () => {
@@ -1376,7 +1430,7 @@ window.addEventListener(
 const finishTouch = () => {
   if (!isTouching) return;
   isTouching = false;
-  scheduleSnap();
+  finishScrollInput();
 };
 window.addEventListener("touchend", finishTouch, { passive: true });
 window.addEventListener("touchcancel", finishTouch, { passive: true });
@@ -1390,7 +1444,7 @@ window.addEventListener("keydown", (event) => {
   const activeTag = (document.activeElement as Element | null)?.tagName;
   if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
   if (event.key === " " || event.key === "PageUp" || event.key === "PageDown" || event.key === "Home" || event.key === "End" || event.key === "ArrowUp" || event.key === "ArrowDown") {
-    cancelSnapSpring();
+    cancelUserScrollAnim();
   }
   const forward = event.key === "ArrowDown" || event.key === "PageDown";
   const backward = event.key === "ArrowUp" || event.key === "PageUp";
@@ -1400,7 +1454,7 @@ window.addEventListener("keydown", (event) => {
   const nextBeat = forward
     ? storyBeats.find((b) => b > story + 0.25) ?? storyBeats[storyBeats.length - 1]
     : [...storyBeats].reverse().find((b) => b < story - 0.25) ?? 0;
-  const targetY = journeyTop + (scrollRange * nextBeat) / timeline.end;
+  const targetY = journeyTop + scrollRange * scrollMap.fractionAt(nextBeat);
   scrollStory(targetY, 1.8);
 });
 window.addEventListener(
@@ -1422,7 +1476,7 @@ window.addEventListener(
   "pointerdown",
   (event) => {
     isPointerDown = true;
-    cancelSnapSpring();
+    cancelUserScrollAnim();
     if (paused || reduced.matches) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if ((event.target as Element | null)?.closest("a, button")) return;
@@ -1447,7 +1501,7 @@ window.addEventListener(
 const finishPointer = () => {
   if (!isPointerDown) return;
   isPointerDown = false;
-  scheduleSnap();
+  finishScrollInput();
 };
 window.addEventListener("pointerup", finishPointer, { passive: true });
 window.addEventListener("pointercancel", finishPointer, { passive: true });
@@ -1475,7 +1529,9 @@ window.addEventListener(
 );
 
 function scrollStory(target: number, duration: number): void {
-  cancelSnapSpring();
+  clearSnapTimer();
+  scrollDir = 0;
+  scrollEndedWhileHeld = false;
   scrollDirty = true;
   if (reduced.matches) {
     anchorAnim = null;
@@ -1497,9 +1553,13 @@ document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
   a.addEventListener("click", (event) => {
     const hash = a.getAttribute("href");
     if (!hash) return;
-    const beat = beatForHash(hash, timeline);
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const projectIndex = portfolioProjects.findIndex((project) => `#${project.slug}` === hash);
+    const beat = projectIndex < 0
+      ? beatForHash(hash, timeline)
+      : timeline.projectStart + projectIndex * timeline.projectLength + 0.85;
     if (beat === null) return;
-    const target =
+    const target = projectIndex >= 0 ? panels[projectIndex] :
       hash === "#about"
         ? about
         : hash === "#work"
@@ -1509,14 +1569,17 @@ document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
             : document.getElementById("top");
     if (!target) return;
     event.preventDefault();
+    if (workLinks.contains(a)) {
+      setWorkOpen(false);
+      workToggle.focus({ preventScroll: true });
+    }
+    wakeOnInput();
     const position = reduced.matches
       ? target.getBoundingClientRect().top + scrollY
-      : journeyTop + (scrollRange * beat) / timeline.end;
+      : journeyTop + scrollRange * scrollMap.fractionAt(beat);
     const duration = a.classList.contains("scroll-link")
       ? 5.2
-      : hash === "#top"
-        ? 2.4
-        : 3.4;
+      : Math.min(2.4, 0.65 + 0.13 * Math.abs(story - beat));
     scrollStory(position, duration);
   });
 });

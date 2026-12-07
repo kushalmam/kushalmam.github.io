@@ -89,6 +89,7 @@ export interface BayerDitherOptions {
   cellSize?: number;
   lightMode?: boolean;
   preserveColor?: boolean;
+  photoTones?: boolean;
   edgeStrength?: number;
   gamma?: number;
   alphaThreshold?: number;
@@ -260,7 +261,13 @@ export function renderBayerDither(
       let outB = 0;
       let outA = 0;
 
-      if (lightMode) {
+      if (options.photoTones) {
+        const gain = 1 + 0.18 * bayer;
+        outR = r * gain;
+        outG = g * gain;
+        outB = b * gain;
+        outA = pixels[k + 3];
+      } else if (lightMode) {
         if (l < 0.14 && sat <= 0.12) {
           if (edge > edgeGate) {
             outR = 44;

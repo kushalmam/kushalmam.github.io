@@ -106,6 +106,70 @@ header nav {
   font-size: 13px;
 }
 
+.work-nav {
+  position: relative;
+}
+
+.work-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  padding: 5px 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.work-toggle span {
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.work-toggle[aria-expanded="true"] span {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.work-toggle:hover,
+.work-toggle.is-current,
+.work-toggle[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.work-links {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: -14px;
+  min-width: 150px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px #0003;
+}
+
+.work-links a {
+  display: block;
+  padding: 9px 11px;
+  border-radius: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.work-links a:hover,
+.work-links a:focus-visible,
+.work-links a[aria-current] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  text-decoration: none;
+  outline-offset: -2px;
+}
+
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -123,7 +187,7 @@ header nav {
 }
 
 .journey {
-  height: 1750svh;
+  height: calc(max(100svh, 760px) + 3300svh * var(--journey-scale, 1));
 }
 
 .stage {
@@ -135,7 +199,7 @@ header nav {
   contain: layout style paint;
 }
 
-#field {
+#field, #morph-field {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -143,6 +207,8 @@ header nav {
   pointer-events: none;
   z-index: 1;
 }
+
+#morph-field { image-rendering: pixelated; }
 
 /* Hero: oversized full name sitting strictly in front of the background wave layer. */
 .opening {
@@ -280,6 +346,10 @@ body[data-bg-paused="true"] .scroll-travel {
   margin: 0 0 33px;
 }
 
+.bio:has(+ .bio-interests) {
+  margin-bottom: 12px;
+}
+
 .mark {
   width: 24px;
   height: 29px;
@@ -364,23 +434,79 @@ body[data-bg-paused="true"] .scroll-travel {
 
 .scroll-rail {
   position: fixed;
-  right: 16px;
-  top: 50%;
+  inset: 50% 13px auto auto;
+  z-index: 7;
+  width: 26px;
+  height: 176px;
   transform: translateY(-50%);
-  width: 2px;
-  height: 96px;
-  background: var(--rule);
-  z-index: 6;
   pointer-events: none;
+}
+
+.scroll-rail-track {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--quiet) 28%, var(--bg));
+  transform: translateX(-50%);
 }
 
 .scroll-rail-fill {
   display: block;
-  width: 100%;
-  height: 100%;
+  height: 0;
+  border-radius: inherit;
   background: var(--accent);
-  transform-origin: top;
-  transform: scaleY(0);
+}
+
+.scroll-rail a {
+  position: absolute;
+  top: var(--stop);
+  left: 0;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.scroll-rail a::before {
+  content: "";
+  width: 13px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--quiet);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.scroll-rail a:hover::before,
+.scroll-rail a.is-passed::before {
+  background: var(--accent);
+}
+
+.scroll-rail a[aria-current]::before {
+  width: 17px;
+  height: 3px;
+  background: var(--accent);
+}
+
+.scroll-rail a span {
+  position: absolute;
+  right: 100%;
+  display: none;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.scroll-rail a:hover span,
+.scroll-rail a:focus-visible span {
+  display: block;
 }
 
 .project-panel h2 {
@@ -560,7 +686,7 @@ html[data-mode="light"] .stage-footer {
   }
 
   .journey {
-    height: 1800svh;
+    height: calc(max(100svh, 800px) + 3400svh * var(--journey-scale, 1));
   }
 
   .stage {
@@ -617,7 +743,7 @@ html[data-mode="light"] .stage-footer {
   }
 
   .about .offscreen {
-    margin-top: 32px;
+    margin-top: 20px;
   }
 
   .hobbies {
@@ -670,8 +796,8 @@ html[data-mode="light"] .stage-footer {
   }
 
   .scroll-rail {
-    right: 8px;
-    height: 64px;
+    right: 5px;
+    height: 148px;
   }
 }
 
@@ -692,7 +818,7 @@ html[data-mode="light"] .stage-footer {
     padding: 150px 7% 40px;
   }
 
-  #field {
+  #field, #morph-field {
     display: none;
   }
 
