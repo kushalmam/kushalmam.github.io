@@ -331,6 +331,11 @@ themeToggle.addEventListener("click", () => {
   setTheme(isLightMode() ? "dark" : "light");
 });
 
+const workAnchor = document.createElement("div");
+workAnchor.id = "work";
+workAnchor.className = "work-anchor";
+workAnchor.setAttribute("tabindex", "-1");
+stage.insertBefore(workAnchor, stageFooter);
 const panels = portfolioProjects.map((project, idx) => {
   const panel = document.createElement("section");
   panel.className = "project-panel";
@@ -1052,14 +1057,14 @@ function update(): void {
   }
   updateNavCurrent();
   if (!reduced.matches) {
-    // Keep the copy on the same scroll intervals as the texels. A short overlap
-    // at the midpoint lets the next title arrive as the previous one clears.
+    // Keep the copy on the same scroll intervals as the texels. Finish exiting
+    // the outgoing title before the incoming one enters so two headings never overlap.
     const sections = [opening, about, ...panels, contact];
     sections.forEach((panel, i) => {
       const before = handoffs[i - 1];
       const after = handoffs[i];
-      const enter = before ? ease(((story - before[0]) / (before[1] - before[0]) - 0.32) / 0.68) : 1;
-      const exit = after ? ease((story - after[0]) / ((after[1] - after[0]) * 0.60)) : 0;
+      const enter = before ? ease(((story - before[0]) / (before[1] - before[0]) - 0.54) / 0.46) : 1;
+      const exit = after ? ease((story - after[0]) / ((after[1] - after[0]) * 0.46)) : 0;
       setPanel(panel, enter * (1 - exit), (1 - enter) * 24 - exit * 24);
     });
     if (panelStates.get(about)?.hidden === false) drawStaticHobbies();
