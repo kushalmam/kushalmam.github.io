@@ -443,12 +443,11 @@ body[data-bg-paused="true"] .scroll-travel {
   will-change: transform, opacity;
 }
 
-.project-index {
-  display: block;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: var(--quiet);
-  margin-bottom: 14px;
+@media (min-width: 701px) {
+  .project-panel--flip {
+    left: 6%;
+    width: 31%;
+  }
 }
 
 .scroll-rail {

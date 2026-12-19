@@ -88,7 +88,7 @@ app.innerHTML = `
         <h2 id="about-title">Curious about <br>how things connect.</h2>
         <p class="bio">I’m a data engineer at <span class="inline-org"><svg class="mark" data-mark="spotify" aria-hidden="true"></svg>Spotify</span>, working on personalization pipelines.</p>
         <p class="bio bio-interests">I enjoy working in data and ML because the problems often come down to scale and speed. I like finding ways to cut latency, use less compute, or get more frames per second.</p>
-        <img class="reduced-photo" loading="lazy" decoding="async" src="${base}images/portrait-900.avif" alt="Kushal in New York">
+        <img class="reduced-photo" loading="lazy" decoding="async" width="900" height="900" src="${base}images/portrait-900.avif" alt="Kushal in New York">
         <p class="education"><svg class="mark" data-mark="nyu" aria-hidden="true"></svg><span>I graduated from NYU Tandon with a degree in Computer Science in 2026.</span></p>
         <div class="offscreen">
           <div class="hobbies">
@@ -338,15 +338,13 @@ workAnchor.setAttribute("tabindex", "-1");
 stage.insertBefore(workAnchor, stageFooter);
 const panels = portfolioProjects.map((project, idx) => {
   const panel = document.createElement("section");
-  panel.className = "project-panel";
+  panel.className = idx % 2 === 1 ? "project-panel project-panel--flip" : "project-panel";
   panel.id = project.slug;
   panel.setAttribute("aria-labelledby", `${project.slug}-title`);
-  const num = String(idx + 1).padStart(2, "0");
-  const total = String(portfolioProjects.length).padStart(2, "0");
   const action = project.status
     ? `<span class="project-status">${project.status}</span>`
     : `<a href="${project.href}">View source ↗</a>`;
-  panel.innerHTML = `<span class="project-index">${num} / ${total}</span><h2 id="${project.slug}-title">${project.name}</h2><p>${project.summary}</p>${action}<canvas class="reduced-diagram" role="img" aria-label="Dithered ${project.name} visual"></canvas>`;
+  panel.innerHTML = `<h2 id="${project.slug}-title">${project.name}</h2><p>${project.summary}</p>${action}<canvas class="reduced-diagram" role="img" aria-label="Dithered ${project.name} visual"></canvas>`;
   stage.insertBefore(panel, stageFooter);
   return panel;
 });
@@ -386,7 +384,7 @@ photo.onerror = () => {
   triedPortraitFallback = true;
   photo.src = `${base}images/portrait-960.webp`;
 };
-photo.src = `${base}images/portrait-900.avif`;
+photo.src = `${base}images/${window.innerWidth <= 700 ? "portrait-480.avif" : "portrait-900.avif"}`;
 
 function cachePortrait(): void {
   if (!portrait) return;
@@ -700,10 +698,19 @@ function drawPortrait(story: number): void {
   ctx2d.imageSmoothingQuality = prevQuality;
 }
 
-function diagramRect(): Rect {
+function diagramRect(index = 0): Rect {
   const mobile = w < 700;
   if (mobile) return { x: w * 0.035, y: h * 0.035, w: w * 0.93, h: h * 0.43 };
   const vh = Math.min(h, innerHeight);
+  // Alternate visual side and pull project two (AutoCPT) closer for rhythm.
+  if (index === 1) {
+    const height = Math.min(vh * 0.88, w * 0.62);
+    return { x: w * 0.4, y: (vh - height) * 0.5, w: w * 0.56, h: height };
+  }
+  if (index % 2 === 1) {
+    const height = Math.min(vh * 0.8, w * 0.56);
+    return { x: w * 0.41, y: (vh - height) * 0.5, w: w * 0.55, h: height };
+  }
   const height = Math.min(vh * 0.8, w * 0.56);
   return { x: w * 0.02, y: (vh - height) * 0.5, w: w * 0.55, h: height };
 }
@@ -775,7 +782,7 @@ function drawProjects(story: number): void {
   const reveal = clamp(enter * leave);
   if (reveal <= 0.005) return;
 
-  const targetRect = fitAspectRect(diagramRect(), PROJECT_TARGET_W / PROJECT_TARGET_H);
+  const targetRect = fitAspectRect(diagramRect(index), PROJECT_TARGET_W / PROJECT_TARGET_H);
   const { hoverUv, interaction } = localInteraction(targetRect);
 
   if (glStage) {
@@ -924,7 +931,6 @@ function ensureDisplayFonts(): void {
 }
 
 function warmupIdleResources(): void {
-  ensureDisplayFonts();
   glStage?.warmup();
 }
 
