@@ -198,7 +198,7 @@ document.addEventListener("keydown", (event) => {
 
 const TRANSITION_SPEED = 0.8;
 const PORTRAIT_COLS = 256;
-const CONTACT_HOLD = 3.2;
+const CONTACT_HOLD = 2.2;
 const CONTACT_PERIOD = CONTACT_HOLD + 2 / TRANSITION_SPEED;
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -788,15 +788,24 @@ function drawProjects(story: number): void {
   if (glStage) {
     if (project.diagramId === "cosmicr") {
       const hoverSpin = hoverUv ? (hoverUv.x - 0.5) * 0.35 : 0;
+      const hoverTilt = hoverUv
+        ? { x: (hoverUv.x - 0.5) * 1.4, y: (0.5 - hoverUv.y) * 1.2 }
+        : undefined;
       if (
-        glStage.drawCosmicRecomp(targetRect, time, cosmicSpinBoost + hoverSpin, {
-          lightMode: isLightMode(),
-          preserveColor: true,
-          edgeStrength: 0.56,
-          ditherAmount: 0.22,
-          reveal,
-          interaction,
-        })
+        glStage.drawCosmicRecomp(
+          targetRect,
+          time,
+          cosmicSpinBoost + hoverSpin,
+          {
+            lightMode: isLightMode(),
+            preserveColor: true,
+            edgeStrength: 0.56,
+            ditherAmount: 0.22,
+            reveal,
+            interaction,
+          },
+          hoverTilt,
+        )
       ) {
         return;
       }
@@ -846,13 +855,18 @@ function drawContact(story: number): void {
 
   let activeIdx = index;
   let wordReveal = 1;
+  let transition = 0;
   if (morph > 0) {
     if (morph < 0.5) {
       activeIdx = index;
-      wordReveal = 1 - ease(morph / 0.5);
+      const p = ease(morph / 0.5);
+      wordReveal = 1 - p;
+      transition = -p;
     } else {
       activeIdx = next;
-      wordReveal = ease((morph - 0.5) / 0.5);
+      const p = ease((morph - 0.5) / 0.5);
+      wordReveal = p;
+      transition = 1 - p;
     }
   }
 
@@ -872,15 +886,14 @@ function drawContact(story: number): void {
 
   if (glStage) {
     const light = isLightMode();
-    const hasMotion = contactWordHasMotion(activeIdx);
-    const drawClock = hasMotion ? time : 0;
-    const sourceKey = `${activeIdx}:${drawClock}:${displayFontsLoaded ? 1 : 0}:${light ? 1 : 0}`;
+    const tKey = Math.round(transition * 50) / 50;
+    const sourceKey = `${activeIdx}:${Math.round(time * 24)}:${tKey}:${displayFontsLoaded ? 1 : 0}:${light ? 1 : 0}`;
     const needUpload =
       lastStageSourceKind !== "contact" ||
       sourceKey !== lastContactSourceKey ||
       !lastContactSource;
     if (needUpload) {
-      lastContactSource = renderContactSource(activeIdx, drawClock, light);
+      lastContactSource = renderContactSource(activeIdx, time, light, transition);
       lastContactSourceKey = sourceKey;
       lastStageSourceKind = "contact";
     }
@@ -1054,6 +1067,45 @@ function updateNavCurrent(): void {
   }
 }
 
+const STAGE_TINTS = [
+  "rgba(92, 224, 172, 0.16)", // Rekindle (teal/emerald)
+  "rgba(235, 168, 92, 0.15)", // AutoCPT (warm amber)
+  "rgba(104, 152, 232, 0.16)", // NBAnomaly (steel blue)
+  "rgba(78, 224, 128, 0.17)", // Papaya (emerald)
+] as const;
+
+let activeStageTintKey = "";
+
+function updateStageTint(): void {
+  if (reduced.matches) return;
+  let glow = "transparent";
+  let x = "50%";
+  let y = "50%";
+  let alpha = "0";
+  if (story >= timeline.contactStart - 0.1) {
+    glow = "transparent";
+    alpha = "0";
+  } else if (story >= 4.25) {
+    const { index } = projectSlice(story, timeline, portfolioProjects.length);
+    glow = STAGE_TINTS[index % STAGE_TINTS.length];
+    x = w < 700 ? "50%" : index % 2 === 1 ? "68%" : "30%";
+    y = w < 700 ? "28%" : "50%";
+    alpha = "1";
+  } else if (story >= 1.65) {
+    glow = "rgba(116, 178, 162, 0.1)";
+    x = w < 700 ? "50%" : "28%";
+    y = w < 700 ? "28%" : "50%";
+    alpha = "1";
+  }
+  const key = `${glow}:${x}:${y}:${alpha}`;
+  if (key === activeStageTintKey) return;
+  activeStageTintKey = key;
+  stage.style.setProperty("--stage-glow", glow);
+  stage.style.setProperty("--stage-glow-x", x);
+  stage.style.setProperty("--stage-glow-y", y);
+  stage.style.setProperty("--stage-glow-alpha", alpha);
+}
+
 function update(): void {
   const progress = clamp((window.scrollY - journeyTop) / scrollRange);
   story = scrollMap.storyAt(progress);
@@ -1062,6 +1114,7 @@ function update(): void {
     link.classList.toggle("is-passed", (fraction - progress) * scrollRange <= 0.5);
   }
   updateNavCurrent();
+  updateStageTint();
   if (!reduced.matches) {
     // Keep the copy on the same scroll intervals as the texels. Finish exiting
     // the outgoing title before the incoming one enters so two headings never overlap.
@@ -1208,7 +1261,7 @@ function tick(now: number): void {
     ripples = ripples.filter((rip) => (rip.age += frameDelta) < 1.3);
   }
   if (
-    story > timeline.contactStart + 1.15 &&
+    story > timeline.contactStart + 0.45 &&
     (!contactInteraction || contactWordClock % CONTACT_PERIOD > CONTACT_HOLD)
   ) {
     contactWordClock += frameDelta;
@@ -1503,6 +1556,11 @@ window.addEventListener(
       if (portfolioProjects[index]?.diagramId === "cosmicr") {
         cosmicSpinBoost += Math.PI / 4;
       }
+    } else if (story >= timeline.contactStart + 0.35) {
+      contactInteraction = false;
+      const idx = Math.floor(contactWordClock / CONTACT_PERIOD);
+      contactWordClock = idx * CONTACT_PERIOD + CONTACT_HOLD + 0.02;
+      lastContactHoldWordIdx = -1;
     }
     fieldDirty = true;
     wakeLoop();

@@ -446,6 +446,7 @@ precision highp float;
 
 uniform float uClock;
 uniform float uSpinBoost;
+uniform vec2 uTilt;
 
 out vec4 outColor;
 
@@ -473,8 +474,13 @@ float easeCubic(float x) {
 }
 
 void main() {
-  vec2 p = vec2(gl_FragCoord.x - 240.0, gl_FragCoord.y - 180.0);
+  vec2 rawP = vec2(gl_FragCoord.x - 240.0, gl_FragCoord.y - 180.0);
+  // Subtle 3D perspective tilt driven by pointer / ambient breathing.
+  float tiltAmt = 0.0014;
+  float persp = max(0.72, 1.0 - (rawP.x * uTilt.x + rawP.y * uTilt.y) * tiltAmt);
+  vec2 p = rawP / persp;
   float r = length(p);
+  vec3 lightDir = normalize(vec3(-0.35 - uTilt.x * 0.85, 0.55 - uTilt.y * 0.85, 0.92));
 
   float period = 3.6;
   float cyclePos = fract(uClock / period);
@@ -556,7 +562,27 @@ void main() {
     emCol = mix(emCol, vec3(223.0, 230.0, 223.0) / 255.0, clamp(3.5 - dV, 0.0, 1.0));
     emCol = mix(emCol, vec3(14.0, 19.0, 16.0) / 255.0, clamp(1.0 - dV, 0.0, 1.0));
 
+    // Glass lens specular glint & subtle emerald rim bounce.
+    vec2 gUv = p / 84.0;
+    float gZ = sqrt(max(0.0, 1.0 - dot(gUv, gUv)));
+    vec3 gN = normalize(vec3(gUv * 0.65, gZ));
+    vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+    float spec = pow(max(dot(gN, halfVec), 0.0), 22.0);
+    float rim = pow(1.0 - gZ, 2.4) * (0.35 + 0.65 * max(0.0, dot(gN, lightDir)));
+    emCol += vec3(0.82, 1.0, 0.9) * (spec * 0.28 + rim * 0.14);
+
     col = over(col, emCol, dialMask);
+  }
+
+  // Metallic bezel directional shading & crisp rim specular across outer rings.
+  if (r >= 84.0 && r <= 124.0) {
+    float ringT = (r - 103.0) / 21.0;
+    vec2 dirN = r > 1e-3 ? p / r : vec2(0.0, 1.0);
+    vec3 bezelN = normalize(vec3(dirN * ringT * 0.85, sqrt(max(0.08, 1.0 - ringT * ringT * 0.55))));
+    float diff = dot(bezelN, lightDir);
+    vec3 halfB = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+    float bezelSpec = pow(max(dot(bezelN, halfB), 0.0), 18.0);
+    col.rgb = clamp(col.rgb * (0.86 + 0.26 * diff) + vec3(0.75, 0.96, 0.86) * bezelSpec * 0.24 * col.a, 0.0, col.a);
   }
 
   // Dial border ring (r = 84)
@@ -1267,6 +1293,7 @@ export class GlStageRenderer {
     this.cosmicLocs = {
       uClock: gl.getUniformLocation(prog, "uClock"),
       uSpinBoost: gl.getUniformLocation(prog, "uSpinBoost"),
+      uTilt: gl.getUniformLocation(prog, "uTilt"),
     };
     return true;
   }
@@ -1280,6 +1307,7 @@ export class GlStageRenderer {
     clock: number,
     spinBoost: number,
     options: Omit<DitherTexOptions, "gridW" | "gridH">,
+    tilt?: { x: number; y: number },
   ): boolean {
     if (!this.ensureCosmicPipeline()) return false;
     const gl = this.gl;
@@ -1290,6 +1318,9 @@ export class GlStageRenderer {
     gl.useProgram(this.cosmicProgram);
     gl.uniform1f(this.cosmicLocs["uClock"], clock);
     gl.uniform1f(this.cosmicLocs["uSpinBoost"], spinBoost);
+    const tx = tilt ? tilt.x : Math.sin(clock * 0.55) * 0.22;
+    const ty = tilt ? tilt.y : Math.cos(clock * 0.41) * 0.16;
+    gl.uniform2f(this.cosmicLocs["uTilt"], tx, ty);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     this.runDitherPass(this.cosmicTex!, rect, {

@@ -10,7 +10,14 @@ export const CONTACT_WORDS = [
   "connect.",
 ] as const;
 
-type AccentKind = "none" | "launch" | "slice" | "brackets";
+type AccentKind =
+  | "none"
+  | "blueprint"
+  | "scan"
+  | "launch"
+  | "wave"
+  | "slice"
+  | "brackets";
 
 interface WordStyle {
   word: (typeof CONTACT_WORDS)[number];
@@ -28,7 +35,7 @@ const WORD_STYLES: readonly WordStyle[] = [
     weight: 400,
     shadow: "#213358",
     stops: ["#82f7be", "#4cc9e0", "#f4f6e8"],
-    accent: "none",
+    accent: "blueprint",
   },
   {
     word: "make.",
@@ -36,7 +43,7 @@ const WORD_STYLES: readonly WordStyle[] = [
     weight: 400,
     shadow: "#4a2538",
     stops: ["#f7cf6a", "#ed7d5e", "#f8f1e0"],
-    accent: "none",
+    accent: "scan",
   },
   {
     word: "ship.",
@@ -52,7 +59,7 @@ const WORD_STYLES: readonly WordStyle[] = [
     weight: 400,
     shadow: "#242a5c",
     stops: ["#74a8ff", "#5ee8ce", "#e8eaff"],
-    accent: "none",
+    accent: "wave",
   },
   {
     word: "break.",
@@ -84,6 +91,7 @@ const TARGET_H = CONTACT_TARGET_H;
 
 let sourceCanvas: HTMLCanvasElement | null = null;
 let targetCanvas: HTMLCanvasElement | null = null;
+let bandCanvas: HTMLCanvasElement | null = null;
 let sourceCtx: CanvasRenderingContext2D | null = null;
 
 export function contactWordHasMotion(wordIndex: number): boolean {
@@ -145,6 +153,7 @@ export function renderContactSource(
   wordIndex: number,
   clock: number,
   lightMode = false,
+  transition = 0,
 ): HTMLCanvasElement {
   const canvases = ensureCanvases();
   if (!canvases) {
@@ -161,7 +170,8 @@ export function renderContactSource(
     ((wordIndex % WORD_STYLES.length) + WORD_STYLES.length) % WORD_STYLES.length;
   const style = WORD_STYLES[idx];
 
-  const sweep = style.accent === "none" ? 0 : Math.sin(clock * 0.9) * 90;
+  // Rich moving multi-stop gradient sweep (always active, full saturation).
+  const sweep = Math.sin(clock * 1.15) * 110;
   const grad = ctx.createLinearGradient(
     20 + sweep,
     10,
@@ -169,83 +179,88 @@ export function renderContactSource(
     SOURCE_H - 10,
   );
   grad.addColorStop(0, style.stops[0]);
-  grad.addColorStop(0.52, style.stops[1]);
+  grad.addColorStop(0.5, style.stops[1]);
   grad.addColorStop(1, style.stops[2]);
 
-  // Chromatic offset shadow layer for tactile depth
-  const shadowColor = lightMode ? "rgba(24, 30, 27, 0.35)" : style.shadow;
-  drawFittedLine(
-    ctx,
-    "Let’s",
-    style.family,
-    style.weight,
-    90,
-    108,
-    540,
-    shadowColor,
-    5,
-    6,
-  );
-  drawFittedLine(
-    ctx,
-    style.word,
-    style.family,
-    style.weight,
-    220,
-    148,
-    564,
-    shadowColor,
-    5,
-    6,
-  );
+  // Transition offset amount: 0 when resting, +/-1 at transition midpoint.
+  const tAbs = Math.abs(transition);
+  const split = tAbs * tAbs * 26;
+  const ySlide = transition * 18;
+  const skew = transition * -0.14;
 
-  // Foreground multi-stop color gradient typography
+  ctx.save();
+  ctx.translate(0, ySlide);
+  if (Math.abs(skew) > 0.001) {
+    ctx.transform(1, 0, skew, 1, 20 * Math.abs(skew), 0);
+  }
+
+  // Dual chromatic offset shadow layers for bold dimensional depth.
+  const shadowColor = lightMode ? "rgba(24, 30, 27, 0.28)" : style.shadow;
+  const rimA = lightMode ? "rgba(15, 143, 107, 0.35)" : style.stops[0];
+  const rimB = lightMode ? "rgba(24, 30, 27, 0.25)" : style.stops[1];
+
+  if (split > 0.6) {
+    ctx.globalAlpha = 0.55;
+    drawFittedLine(ctx, "Let’s", style.family, style.weight, 90, 108, 540, rimA, -split, 0);
+    drawFittedLine(ctx, style.word, style.family, style.weight, 220, 148, 564, rimA, -split * 1.25, 0);
+    drawFittedLine(ctx, "Let’s", style.family, style.weight, 90, 108, 540, rimB, split, 0);
+    drawFittedLine(ctx, style.word, style.family, style.weight, 220, 148, 564, rimB, split * 1.25, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  // Crisp stacked offset shadow (no muddy blur).
+  drawFittedLine(ctx, "Let’s", style.family, style.weight, 90, 108, 540, shadowColor, 8, 8);
+  drawFittedLine(ctx, style.word, style.family, style.weight, 220, 148, 564, shadowColor, 8, 8);
+  drawFittedLine(ctx, "Let’s", style.family, style.weight, 90, 108, 540, lightMode ? "#e4e2da" : "#0b0d0c", 3, 3);
+  drawFittedLine(ctx, style.word, style.family, style.weight, 220, 148, 564, lightMode ? "#e4e2da" : "#0b0d0c", 3, 3);
+
+  // Foreground vivid multi-stop gradient typography.
   drawFittedLine(ctx, "Let’s", style.family, style.weight, 90, 108, 540, grad);
-  const wordWidth = drawFittedLine(
-    ctx,
-    style.word,
-    style.family,
-    style.weight,
-    220,
-    148,
-    564,
-    grad,
-  );
+  drawFittedLine(ctx, style.word, style.family, style.weight, 220, 148, 564, grad);
 
-  // Per-word graphic variety accents
-  if (style.accent === "launch") {
-    const barProgress = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(clock * 1.9));
-    const barW = Math.min(540, wordWidth * barProgress);
-    ctx.fillStyle = style.stops[1];
-    ctx.fillRect(28, 286, barW, 8);
-    ctx.strokeStyle = style.stops[2];
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(28 + barW - 14, 276);
-    ctx.lineTo(28 + barW + 4, 290);
-    ctx.lineTo(28 + barW - 14, 304);
-    ctx.stroke();
-  } else if (style.accent === "slice") {
-    const sliceY = 196 + Math.sin(clock * 2.8) * 18;
+  // Clean diagonal specular sheen clipped strictly inside the letterforms (no stray bars).
+  const sheenPhase = ((clock * 0.42) % 1.8) - 0.4;
+  const sheenX = -160 + sheenPhase * (SOURCE_W + 320);
+  ctx.globalCompositeOperation = "source-atop";
+  const sheenGrad = ctx.createLinearGradient(sheenX, 0, sheenX + 120, 260);
+  sheenGrad.addColorStop(0, "rgba(255,255,255,0)");
+  sheenGrad.addColorStop(0.5, lightMode ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.34)");
+  sheenGrad.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = sheenGrad;
+  ctx.fillRect(0, 0, SOURCE_W, SOURCE_H);
+  ctx.globalCompositeOperation = "source-over";
+
+  // Subtle typographic cut inside "break." only (stays strictly inside letter height).
+  if (style.accent === "slice") {
+    const sliceY = 205 + Math.sin(clock * 2.8) * 14;
     ctx.fillStyle = lightMode ? "#f6f5f0" : "#10110f";
-    ctx.fillRect(20, sliceY, 590, 6);
-    ctx.fillStyle = style.stops[0];
-    ctx.fillRect(24, sliceY + 12, Math.min(560, wordWidth * 0.45), 4);
-  } else if (style.accent === "brackets") {
-    const pulse = Math.sin(clock * 2.1) * 6;
-    const rightX = Math.min(614, 46 + wordWidth + pulse);
-    ctx.strokeStyle = style.stops[0];
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(24 - pulse, 152);
-    ctx.lineTo(12 - pulse, 152);
-    ctx.lineTo(12 - pulse, 288);
-    ctx.lineTo(24 - pulse, 288);
-    ctx.moveTo(rightX - 12, 152);
-    ctx.lineTo(rightX, 152);
-    ctx.lineTo(rightX, 288);
-    ctx.lineTo(rightX - 12, 288);
-    ctx.stroke();
+    ctx.fillRect(20, sliceY, SOURCE_W - 40, 5);
+  }
+
+  ctx.restore();
+
+  // During transition midpoint, shear 3 horizontal bands for a kinetic glitch-wipe.
+  if (tAbs > 0.04) {
+    if (!bandCanvas) {
+      bandCanvas = document.createElement("canvas");
+      bandCanvas.width = SOURCE_W;
+      bandCanvas.height = SOURCE_H;
+    }
+    const sc = bandCanvas.getContext("2d");
+    if (sc) {
+      sc.clearRect(0, 0, SOURCE_W, SOURCE_H);
+      sc.drawImage(source, 0, 0);
+      ctx.clearRect(0, 0, SOURCE_W, SOURCE_H);
+      const bands: readonly [number, number, number][] = [
+        [0, 112, 1.0],
+        [112, 108, -1.35],
+        [220, 100, 0.85],
+      ];
+      for (const [by, bh, mult] of bands) {
+        const shift = transition * tAbs * 44 * mult;
+        ctx.drawImage(bandCanvas, 0, by, SOURCE_W, bh, shift, by, SOURCE_W, bh);
+      }
+    }
   }
 
   return source;

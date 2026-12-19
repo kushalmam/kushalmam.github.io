@@ -218,6 +218,25 @@ header nav {
   contain: layout style paint;
 }
 
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 62% 60% at var(--stage-glow-x, 30%) var(--stage-glow-y, 50%),
+    var(--stage-glow, transparent) 0%,
+    transparent 72%
+  );
+  opacity: var(--stage-glow-alpha, 0);
+  transition: opacity 0.65s ease;
+}
+
+html[data-mode="light"] .stage::before {
+  opacity: calc(var(--stage-glow-alpha, 0) * 0.72);
+}
+
 #field, #morph-field {
   position: absolute;
   inset: 0;
